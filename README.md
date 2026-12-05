@@ -1,6 +1,11 @@
 # Open Suite MCP
 
-A zero-dependency native Java extension (`.jar`) that exposes [Open Suite](https://github.com/scottsturrock/open-suite) as a **Model Context Protocol (MCP)** Streamable HTTP server (**40 tools**).
+[![Latest Release](https://img.shields.io/github/v/release/yeyeio/open-suite-mcp?style=flat-square)](https://github.com/yeyeio/open-suite-mcp/releases/latest)
+[![License](https://img.shields.io/github/license/yeyeio/open-suite-mcp?style=flat-square)](LICENSE)
+[![Java 25](https://img.shields.io/badge/Java-25-orange?style=flat-square)](https://adoptium.net/)
+[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-40-blue?style=flat-square)](#available-mcp-tools-40)
+
+**Open Suite MCP** (`opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **40 tools** for AI assistants such as Antigravity, Cursor, and Claude.
 
 ## Features
 
