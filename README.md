@@ -1,75 +1,130 @@
-# Open Suite MCP Extension (v1.2.0)
+# Open Suite MCP
 
-Ekstensi Java (`.jar`) tanpa dependency eksternal untuk mengekspos **semua fitur publik Open Suite** sebagai **MCP (Model Context Protocol) Streamable HTTP Server** (40 tools).
+A zero-dependency native Java extension (`.jar`) that exposes [Open Suite](https://github.com/scottsturrock/open-suite) as a **Model Context Protocol (MCP)** Streamable HTTP server (**40 tools**).
 
-## Daftar MCP Tools (40 Tools)
+## Features
+
+- **Zero external dependencies** — built purely on JDK 25 (`com.sun.net.httpserver.HttpServer`) and Open Suite's `opensuite.core.ToolModule` API.
+- **Streamable HTTP MCP transport** (`POST /mcp`, JSON-RPC 2.0, `GET /health`) with optional Bearer token authentication.
+- **Built-in GUI tab (`mcp`)** inside Open Suite to configure host/port/token, start/stop the server, copy the MCP client config snippet, and monitor live tool calls.
+- **40 MCP tools** covering Proxy History, WebSockets, Site Map, Target Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer, Cookie Jar, Session Rules/Macros/Tracer, Decoder, Comparer, Sequencer, PoC generators, Custom Actions, and Report Exports.
+
+---
+
+## Quick Start
+
+### 1. Download & Load the Extension
+1. Download `opensuite-mcp-v1.2.jar` from [Releases](https://github.com/yeyeio/open-suite-mcp/releases/latest).
+2. Open **Open Suite** and go to **Extensions > Installed**.
+3. Click **Add** and select `opensuite-mcp-v1.2.jar`.
+4. A new **mcp** tab will appear and the server will start automatically at `http://127.0.0.1:9876/mcp` (health check at `http://127.0.0.1:9876/health`).
+
+### 2. Connect Your MCP Client
+Click **Copy MCP Config JSON** in the **mcp** tab, or add this to your MCP client configuration (Antigravity, Cursor, Claude, etc.):
+
+```json
+{
+  "mcpServers": {
+    "opensuite": {
+      "serverUrl": "http://127.0.0.1:9876/mcp"
+    }
+  }
+}
+```
+
+If you set an optional Bearer token in the **mcp** tab, include the header:
+
+```json
+{
+  "mcpServers": {
+    "opensuite": {
+      "serverUrl": "http://127.0.0.1:9876/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+---
+
+## Available MCP Tools (40)
 
 ### 1. Suite & System
-- `get_suite_info` — Ringkasan sesi (proxy port, project, jumlah history/WS/issues/organizer/cookies/macros/alerts, status Collaborator, daftar `send_to` sinks)
-- `get_alerts` — Baca, tambah, atau hapus Event Log alerts
-- `manage_settings` — Baca/ubah `Settings` Open Suite & list aturan Upstream Proxy
+- `get_suite_info` — Session overview (proxy port, project file, history/WS/issues/organizer/cookies/macros/alerts counts, Collaborator status, available `send_to` sinks)
+- `get_alerts` — List, add, or clear Event Log alerts
+- `manage_settings` — Read/write Open Suite `Settings` and list Upstream Proxy rules
+- `get_memory_usage` — Live memory usage breakdown (app, ZAP engine, browser/others, data, machine RAM)
 
 ### 2. Proxy, HTTP & WebSocket History
-- `get_proxy_history` — Filter & paginasi HTTP history (`host`, `method`, `status_code`, `search`, `in_scope_only`, `limit`, `offset`)
-- `get_http_message` — Full HTTP request, parsed parameters, dan response berdasarkan `entry_number`
-- `search_http_history` — Cari regex/substring di seluruh raw request & response
-- `annotate_entry` — Tambah/ubah `notes` dan warna `highlight` pada entry history
-- `get_websocket_history` — List frame WebSocket (`host`, `direction`, `limit`)
+- `get_proxy_history` — Filter and paginate recorded HTTP traffic (`host`, `method`, `status_code`, `search`, `in_scope_only`, `limit`, `offset`)
+- `get_http_message` — Full HTTP request, parsed parameters, and response by `entry_number`
+- `search_http_history` — Regex or substring search across raw requests and responses
+- `annotate_entry` — Set `notes` and `highlight` color on a history entry
+- `get_websocket_history` — List recorded WebSocket frames (`host`, `direction`, `limit`)
+- `manage_tls_passthrough` — Inspect or modify Proxy TLS Pass-Through hosts (`list`, `add`, `remove`, `set_auto_add`)
 
 ### 3. Target, Site Map & Engagement
-- `get_site_map` — Ringkasan Site Map (host, path, method) dari traffic terekam
-- `get_scope` — Lihat aturan include/exclude Target Scope
-- `update_scope` — Tambah/hapus URL atau site ke/dari Target Scope
-- `analyze_target` — Jalankan `TargetAnalysis` (dynamic URLs, static URLs, semua parameter & tipenya)
-- `find_content` — Jalankan `ContentFinder` (`comments`, `scripts`, `references`)
+- `get_site_map` — Structured Site Map summary grouped by origin, path, and HTTP methods
+- `get_scope` — Read Target Scope include and exclude rules
+- `update_scope` — Include or exclude a URL or whole site in Target Scope
+- `analyze_target` — Run `TargetAnalysis` to list dynamic URLs, static URLs, and all parameters with types
+- `find_content` — Run `ContentFinder` to extract HTML/JS `comments`, `scripts`, or `references`
+- `extract_links` — Extract links and endpoints from recorded HTML/JS responses via `LinkFinder`
+- `content_discovery` — Run `ContentDiscovery` path enumeration with a wordlist
+- `compare_site_maps` — Compare two site maps/hosts via `SiteMapCompare` and flag access-control concerns
 
 ### 4. Repeater & Intruder
-- `send_http_request` — Kirim HTTP/HTTPS request lewat `HttpClient` (mendukung raw request, structured, follow redirects, session Cookie Jar, dan record ke history)
-- `run_intruder_batch` — Batch fuzzer gaya Intruder Sniper (substitusi marker `§PAYLOAD§` dengan daftar payload + grep match)
-- `send_to_tool` — Kirim request ke sink tool Open Suite (`repeater`, `intruder`, `comparer`, `decoder`, `organizer`, `sequencer`, dll.)
+- `send_http_request` — Send HTTP/HTTPS requests via Open Suite's `HttpClient` (raw or structured, optional redirects, Cookie Jar integration, and history recording)
+- `run_intruder_batch` — Sniper-style batch sender substituting `§PAYLOAD§` markers with a payload list and optional grep matching
+- `send_to_tool` — Send a request to any Open Suite sink (`repeater`, `intruder`, `comparer`, `decoder`, `organizer`, `sequencer`, etc.)
 
 ### 5. Scanner, Dashboard Tasks & Issues
-- `get_scan_tasks` — Pantau status & progress task crawl/audit
-- `start_scan` — Mulai crawl / active audit pada URL target
-- `control_scan_tasks` — `pause_all` atau `resume_all` task di Dashboard
-- `get_issues` — List temuan vulnerability (filter severity, host, false positive)
-- `create_issue` — Tambah temuan vulnerability manual ke Dashboard & Site Map
-- `update_issue` — Tandai false positive, tambah komentar, atau hapus issue
+- `get_scan_tasks` — List running and finished Dashboard scan tasks with progress
+- `start_scan` — Launch a crawl (and optional active audit) scan on a target URL
+- `control_scan_tasks` — `pause_all` or `resume_all` Dashboard tasks
+- `get_issues` — List vulnerability findings (filter by severity, host, false positives)
+- `create_issue` — Add a custom finding to the Dashboard and Site Map
+- `update_issue` — Mark false positives, add comments, or delete matching issues
 
-### 6. Collaborator / OAST
+### 6. Collaborator (OAST)
 - `collaborator_control` — `status`, `start`, `stop`, `generate_payload`, `poll`, `clear`
-- `collaborator_interactions` — List interaksi DNS/HTTP/SMTP out-of-band yang tertangkap
+- `collaborator_interactions` — List captured out-of-band DNS/HTTP/SMTP interactions
 
 ### 7. Organizer
-- `get_organizer_items` — List item di Organizer (filter status/collection)
-- `manage_organizer` — `add` dari history, `update` status/notes/collection, atau `remove`
+- `get_organizer_items` — List items stored in the Organizer (filter by status or collection)
+- `manage_organizer` — `add` from history, `update` status/notes/collection, or `remove` items
 
 ### 8. Session, Cookie Jar & Macros
-- `manage_cookie_jar` — `list`, `set`, `remove`, `clear` cookie di Session Cookie Jar
-- `manage_macros` — `list` atau `run` Session Macro berdasarkan nama
+- `manage_cookie_jar` — `list`, `set`, `remove`, or `clear` cookies in the Session Cookie Jar
+- `manage_macros` — `list` or `run` configured Session Macros
+- `manage_session_rules` — List Session Handling rules and control/read the Session Tracer (`list_rules`, `start_trace`, `stop_trace`, `get_trace`, `clear_trace`)
 
 ### 9. Decoder, Comparer & Sequencer
-- `decode_encode` — URL, Base64, Base64URL, Hex, HTML, JWT decode, MD5, SHA1, SHA256, SHA512
-- `compare_messages` — Diff baris-per-baris antara dua teks atau dua entry history
-- `analyze_tokens` — Analisis entropi Shannon & kualitas keacakan sampel token
+- `decode_encode` — Encode, decode, or hash strings (`url`, `base64`, `base64url`, `hex`, `html`, `jwt_decode`, `md5`, `sha1`, `sha256`, `sha512`)
+- `compare_messages` — Line-by-line diff between two texts or two history entries
+- `analyze_tokens` — Shannon entropy and randomness analysis for token samples
 
-### 10. PoC Generators & Reports / Export
-- `generate_poc` — Generate HTML PoC untuk `csrf` atau `clickjacking`
-- `export_data` — Export `issues_html`, `issues_xml`, `traffic_csv`, `traffic_har`, `items_xml` (langsung atau simpan ke file)
+### 10. PoC Generators, Scripts & Export
+- `generate_poc` — Generate CSRF (`CsrfPoc`) or Clickjacking (`ClickjackPoc`) HTML proof-of-concepts
+- `run_custom_action` — Compile and run a Java Custom Action via `ScriptEngine` against a history entry
+- `export_data` — Export `issues_html`, `issues_xml`, `traffic_csv`, `traffic_har`, or `items_xml` (returned directly or saved to disk)
 
-### 11. Discovery, Link Finder, Site Map Compare, TLS Pass-Through, Session Trace, Scripts & Memory
-- `extract_links` — Ekstrak link/endpoint tersembunyi dari HTML & JS via `LinkFinder`
-- `content_discovery` — Enumerasi path/direktori memakai wordlist via `ContentDiscovery`
-- `manage_tls_passthrough` — Lihat/tambah/hapus host TLS Pass-Through (`list`, `add`, `remove`, `set_auto_add`)
-- `compare_site_maps` — Bandingkan 2 site map/host untuk deteksi beda akses (`SiteMapCompare`)
-- `manage_session_rules` — List aturan session handling & kontrol Session Tracer (`list_rules`, `start_trace`, `stop_trace`, `get_trace`, `clear_trace`)
-- `run_custom_action` — Compile & jalankan Java Custom Action via `ScriptEngine` pada entry history
-- `get_memory_usage` — Statistik pemakaian RAM Open Suite, ZAP engine, dan browser (`MemoryUse`)
+---
 
-## Cara Build
+## Building from Source
+
+Requires **JDK 25** (matches Open Suite's bundled runtime) and an installed Open Suite JAR.
 
 ```powershell
 .\build.ps1
-# atau dengan nama file output custom jika JAR lama sedang dipakai Open Suite:
-.\build.ps1 -OutputName "opensuite-mcp-v1.1.jar"
 ```
+
+Or specify the path to your Open Suite JAR and custom output filename:
+
+```powershell
+.\build.ps1 -OpenSuiteJar "D:\Program Files\OpenSuite\app\opensuite.jar" -OutputName "opensuite-mcp-v1.2.jar"
+```
+
+The compiled JAR is written to `dist/`.
