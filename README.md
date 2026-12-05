@@ -14,9 +14,9 @@ A zero-dependency native Java extension (`.jar`) that exposes [Open Suite](https
 ## Quick Start
 
 ### 1. Download & Load the Extension
-1. Download `opensuite-mcp-v1.2.jar` from [Releases](https://github.com/yeyeio/open-suite-mcp/releases/latest).
+1. Download `opensuite-mcp.jar` from [Releases](https://github.com/yeyeio/open-suite-mcp/releases/latest).
 2. Open **Open Suite** and go to **Extensions > Installed**.
-3. Click **Add** and select `opensuite-mcp-v1.2.jar`.
+3. Click **Add** and select `opensuite-mcp.jar`.
 4. A new **mcp** tab will appear and the server will start automatically at `http://127.0.0.1:9876/mcp` (health check at `http://127.0.0.1:9876/health`).
 
 ### 2. Connect Your MCP Client
@@ -121,10 +121,10 @@ Requires **JDK 25** (matches Open Suite's bundled runtime) and an installed Open
 .\build.ps1
 ```
 
-Or specify the path to your Open Suite JAR and custom output filename:
+Or specify the path to your Open Suite JAR:
 
 ```powershell
-.\build.ps1 -OpenSuiteJar "D:\Program Files\OpenSuite\app\opensuite.jar" -OutputName "opensuite-mcp-v1.2.jar"
+.\build.ps1 -OpenSuiteJar "D:\Program Files\OpenSuite\app\opensuite.jar"
 ```
 
-The compiled JAR is written to `dist/`.
+The compiled JAR is written to `dist/opensuite-mcp.jar`.
