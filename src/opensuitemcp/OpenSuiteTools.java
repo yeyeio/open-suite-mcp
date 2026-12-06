@@ -7,9 +7,16 @@ import opensuite.discovery.ContentDiscovery;
 import opensuite.engagement.ContentFinder;
 import opensuite.engagement.SiteMapCompare;
 import opensuite.engagement.TargetAnalysis;
+import opensuite.engine.LoginStore;
+import opensuite.engine.ScanConfigStore;
 import opensuite.oast.Collaborator;
 import opensuite.oast.Interaction;
 import opensuite.organizer.OrganizerItem;
+import opensuite.proxy.InterceptQueue;
+import opensuite.proxy.MatchReplaceRule;
+import opensuite.proxy.ProxyListener;
+import opensuite.proxy.ProxyServer;
+import opensuite.proxy.ProxyTool;
 import opensuite.proxy.TlsPassThrough;
 import opensuite.report.Export;
 import opensuite.script.RunResult;
@@ -189,6 +196,7 @@ public final class OpenSuiteTools {
                         "follow_redirects", prop("boolean", "Follow HTTP redirects (default false)"),
                         "update_content_length", prop("boolean", "Automatically update Content-Length header (default true)"),
                         "use_session_jar", prop("boolean", "Apply Open Suite SessionManager / CookieJar rules (default false)"),
+                        "http_mode", prop("string", "HTTP protocol mode: HTTP_1 (default), HTTP_2, HTTP_2_IGNORE_ALPN, or AUTO"),
                         "record", prop("boolean", "Record the request/response in Open Suite history (default true)")
                 ), "url")
         ));
@@ -478,6 +486,119 @@ public final class OpenSuiteTools {
                 schema(Json.obj())
         ));
 
+        // ---- 12. Proxy Intercept, Match & Replace, Listeners, Options & Core Utilities ----
+        tools.add(tool(
+                "proxy_intercept",
+                "Control Open Suite's Proxy Intercept (toggle on/off, inspect pending intercepted message, forward/edit, drop, or release all).",
+                schema(Json.obj(
+                        "action", prop("string", "One of: status, set, get_pending, forward, drop, release_all"),
+                        "enabled", prop("boolean", "Master intercept on/off (for action=set)"),
+                        "intercept_requests", prop("boolean", "Intercept client requests (for action=set)"),
+                        "intercept_responses", prop("boolean", "Intercept server responses (for action=set)"),
+                        "edited_raw", prop("string", "Optional edited raw HTTP message when action=forward")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_match_replace",
+                "Manage Open Suite Proxy Match & Replace rules for HTTP or WebSocket traffic.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: list, add, toggle, remove, clear, set_in_scope_only"),
+                        "scope", prop("string", "Rule list: 'http' (default) or 'websocket'"),
+                        "index", prop("integer", "0-based rule index (for toggle/remove)"),
+                        "type", prop("string", "HTTP types: 'Request header', 'Request body', 'Response header', 'Response body', 'Request first line'. WS types: 'Client to server', 'Server to client', 'Both'"),
+                        "match", prop("string", "Regex or literal pattern to match (for add)"),
+                        "replace", prop("string", "Replacement string (for add)"),
+                        "comment", prop("string", "Optional rule comment/name"),
+                        "literal", prop("boolean", "Treat match as literal string instead of regex (default false)"),
+                        "enabled", prop("boolean", "Rule enabled state (default true)"),
+                        "in_scope_only", prop("boolean", "Apply match/replace only to in-scope traffic (for set_in_scope_only)")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_proxy_listeners",
+                "Inspect or control Open Suite Proxy listeners and retrieve the Proxy CA certificate.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: list, start, stop, start_all, stop_all, get_ca_cert"),
+                        "port", prop("integer", "Listener port to start or stop (for start/stop)")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_proxy_options",
+                "Get or update ProxyServer response modification and transport flags (e.g. unhide hidden fields, strip security headers, unpack gzip, log out of scope).",
+                schema(Json.obj(
+                        "action", prop("string", "One of: get, set"),
+                        "unhide_hidden_fields", prop("boolean", "Convert hidden form fields to visible"),
+                        "enable_disabled_fields", prop("boolean", "Enable disabled form fields"),
+                        "remove_length_limits", prop("boolean", "Remove maxlength attributes"),
+                        "remove_js_validation", prop("boolean", "Remove client-side JS form validation"),
+                        "strip_security_headers", prop("boolean", "Strip CSP/X-Frame-Options/etc. from responses"),
+                        "unpack_gzip", prop("boolean", "Unpack gzipped responses"),
+                        "log_out_of_scope", prop("boolean", "Log out-of-scope proxy traffic"),
+                        "remove_secure_flag", prop("boolean", "Remove Secure flag from Set-Cookie"),
+                        "https_links_to_http", prop("boolean", "Rewrite https:// links to http://")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "convert_body_encoding",
+                "Convert an HTTP request's body encoding between FORM (urlencoded), MULTIPART, and JSON using Open Suite's BodyEncoding.",
+                schema(Json.obj(
+                        "target_kind", prop("string", "Target format: FORM, MULTIPART, or JSON"),
+                        "entry_number", prop("integer", "History entry number to convert (optional if raw_request given)"),
+                        "raw_request", prop("string", "Raw HTTP request to convert"),
+                        "send_to", prop("string", "Optional sink name (e.g. 'repeater') to forward the converted request to")
+                ), "target_kind")
+        ));
+
+        tools.add(tool(
+                "manage_history",
+                "Delete a specific HTTP history entry or clear HTTP / WebSocket history stores.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: delete_entry, clear_http_history, clear_websocket_history"),
+                        "entry_number", prop("integer", "History entry number (required for delete_entry)")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_drop_streaming_scope",
+                "Inspect or modify Open Suite's Drop Out-of-Scope or Streaming Scope rules.",
+                schema(Json.obj(
+                        "scope_type", prop("string", "One of: drop, streaming"),
+                        "action", prop("string", "One of: get, include_url, include_site, exclude_url, remove_url"),
+                        "url", prop("string", "Target URL (required for include/exclude/remove)")
+                ), "scope_type", "action")
+        ));
+
+        tools.add(tool(
+                "get_saved_configs",
+                "List saved Scan Configurations and saved Login Flows stored in Open Suite.",
+                schema(Json.obj())
+        ));
+
+        tools.add(tool(
+                "manage_task_schedule",
+                "List, add, remove, or clear scheduled automatic Pause/Resume task entries.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: list, add, remove, clear"),
+                        "time", prop("string", "Schedule time (e.g. '23:00' or '2026-12-06 23:00', for add)"),
+                        "repeat", prop("string", "Repeat mode: 'Once' or 'Daily' (default 'Once', for add)"),
+                        "task", prop("string", "Task action: 'Pause' or 'Resume' (default 'Pause', for add)"),
+                        "index", prop("integer", "0-based schedule index (for remove)")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_rest_api",
+                "Check status or start/stop Open Suite's built-in REST API service.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: status, start, stop"),
+                        "url", prop("string", "Optional bind URL when starting (default http://127.0.0.1:1337)")
+                ), "action")
+        ));
+
         return tools;
     }
 
@@ -524,6 +645,16 @@ public final class OpenSuiteTools {
             case "manage_session_rules" -> manageSessionRules(args);
             case "run_custom_action" -> runCustomAction(args);
             case "get_memory_usage" -> getMemoryUsage();
+            case "proxy_intercept" -> proxyIntercept(args);
+            case "manage_match_replace" -> manageMatchReplace(args);
+            case "manage_proxy_listeners" -> manageProxyListeners(args);
+            case "manage_proxy_options" -> manageProxyOptions(args);
+            case "convert_body_encoding" -> convertBodyEncoding(args);
+            case "manage_history" -> manageHistory(args);
+            case "manage_drop_streaming_scope" -> manageDropStreamingScope(args);
+            case "get_saved_configs" -> getSavedConfigs();
+            case "manage_task_schedule" -> manageTaskSchedule(args);
+            case "manage_rest_api" -> manageRestApi(args);
             default -> throw new IllegalArgumentException("Unknown tool: " + name);
         };
     }
@@ -977,6 +1108,12 @@ public final class OpenSuiteTools {
         opt.followRedirects = bool(args, "follow_redirects", false);
         opt.updateContentLength = bool(args, "update_content_length", true);
         opt.unpackGzip = true;
+        String modeStr = str(args, "http_mode", "HTTP_1").toUpperCase(Locale.ROOT);
+        try {
+            opt.mode = HttpMode.valueOf(modeStr);
+        } catch (IllegalArgumentException ignored) {
+            opt.mode = HttpMode.HTTP_1;
+        }
         if (bool(args, "use_session_jar", false)) {
             opt.session = ctx.sessions();
             opt.sessionTool = "repeater";
@@ -1782,6 +1919,382 @@ public final class OpenSuiteTools {
 
     private static double toMb(long bytes) {
         return Math.round((bytes / (1024.0 * 1024.0)) * 10.0) / 10.0;
+    }
+
+    // ---- 12. Proxy Intercept, Match & Replace, Listeners, Options & Core Utilities ----
+
+    private ProxyServer requireProxyServer() {
+        for (ToolModule t : ctx.tools()) {
+            if (t instanceof ProxyTool pt && pt.server() != null) {
+                return pt.server();
+            }
+        }
+        throw new IllegalStateException("ProxyServer is not available in this Open Suite session.");
+    }
+
+    private Map<String, Object> proxyIntercept(Map<String, Object> args) {
+        ProxyServer ps = requireProxyServer();
+        InterceptQueue q = ps.interceptQueue();
+        String action = lower(reqStr(args, "action"));
+
+        return switch (action) {
+            case "status" -> Json.obj(
+                    "enabled", ps.interceptingEnabled,
+                    "intercept_requests", ps.interceptRequests,
+                    "intercept_responses", ps.interceptResponses,
+                    "pending_count", q.pendingCount(),
+                    "has_current", q.current() != null
+            );
+            case "set" -> {
+                if (args.containsKey("enabled")) ps.interceptingEnabled = bool(args, "enabled", ps.interceptingEnabled);
+                if (args.containsKey("intercept_requests")) ps.interceptRequests = bool(args, "intercept_requests", ps.interceptRequests);
+                if (args.containsKey("intercept_responses")) ps.interceptResponses = bool(args, "intercept_responses", ps.interceptResponses);
+                if (!ps.interceptingEnabled) q.releaseAll();
+                yield Json.obj(
+                        "enabled", ps.interceptingEnabled,
+                        "intercept_requests", ps.interceptRequests,
+                        "intercept_responses", ps.interceptResponses,
+                        "pending_count", q.pendingCount()
+                );
+            }
+            case "get_pending" -> {
+                InterceptQueue.Pending p = q.current();
+                if (p == null) yield Json.obj("pending", false, "pending_count", q.pendingCount());
+                yield Json.obj(
+                        "pending", true,
+                        "pending_count", q.pendingCount(),
+                        "is_request", p.isRequest,
+                        "url", buildFullUrl(p.service, p.isRequest ? p.message : p.relatedRequest),
+                        "host", p.service != null ? p.service.host() : "",
+                        "message", formatMessage(p.message, 65536),
+                        "related_request", p.isRequest ? null : formatMessage(p.relatedRequest, 16384)
+                );
+            }
+            case "forward" -> {
+                InterceptQueue.Pending p = q.current();
+                if (p == null) throw new IllegalStateException("No intercepted message is currently pending.");
+                String edited = str(args, "edited_raw", null);
+                byte[] bytes = edited != null
+                        ? HttpClient.normaliseLineEndings(edited.getBytes(StandardCharsets.ISO_8859_1))
+                        : null;
+                p.resolve(InterceptQueue.Action.FORWARD, bytes);
+                yield Json.obj("action", "forwarded", "edited", bytes != null, "remaining_pending", q.pendingCount());
+            }
+            case "drop" -> {
+                InterceptQueue.Pending p = q.current();
+                if (p == null) throw new IllegalStateException("No intercepted message is currently pending.");
+                p.resolve(InterceptQueue.Action.DROP, null);
+                yield Json.obj("action", "dropped", "remaining_pending", q.pendingCount());
+            }
+            case "release_all" -> {
+                q.releaseAll();
+                yield Json.obj("released", true, "pending_count", q.pendingCount());
+            }
+            default -> throw new IllegalArgumentException("Unknown proxy_intercept action: " + action);
+        };
+    }
+
+    private Map<String, Object> manageMatchReplace(Map<String, Object> args) {
+        ProxyServer ps = requireProxyServer();
+        String action = lower(reqStr(args, "action"));
+        boolean ws = "websocket".equalsIgnoreCase(str(args, "scope", "http"));
+        List<MatchReplaceRule> list = ws ? ps.wsMatchReplace : ps.matchReplace;
+
+        return switch (action) {
+            case "list" -> {
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (int i = 0; i < list.size(); i++) {
+                    MatchReplaceRule r = list.get(i);
+                    out.add(Json.obj(
+                            "index", i,
+                            "enabled", r.enabled,
+                            "type", r.type,
+                            "match", r.match,
+                            "replace", r.replace,
+                            "literal", r.literal,
+                            "comment", r.comment
+                    ));
+                }
+                yield Json.obj(
+                        "scope", ws ? "websocket" : "http",
+                        "in_scope_only", ws ? ps.wsMatchReplaceInScopeOnly : ps.matchReplaceInScopeOnly,
+                        "count", out.size(),
+                        "rules", out
+                );
+            }
+            case "add" -> {
+                String type = str(args, "type", ws ? MatchReplaceRule.WS_BOTH : MatchReplaceRule.REQ_HEADER);
+                String match = reqStr(args, "match");
+                String replace = str(args, "replace", "");
+                String comment = str(args, "comment", "added via mcp");
+                boolean enabled = bool(args, "enabled", true);
+                MatchReplaceRule r = new MatchReplaceRule(enabled, type, match, replace, comment);
+                r.literal = bool(args, "literal", false);
+                list.add(r);
+                yield Json.obj("added", true, "index", list.size() - 1, "scope", ws ? "websocket" : "http", "type", r.type);
+            }
+            case "toggle" -> {
+                int idx = reqInt(args, "index");
+                if (idx < 0 || idx >= list.size()) throw new IllegalArgumentException("Invalid rule index: " + idx);
+                MatchReplaceRule r = list.get(idx);
+                r.enabled = args.containsKey("enabled") ? bool(args, "enabled", !r.enabled) : !r.enabled;
+                yield Json.obj("index", idx, "enabled", r.enabled);
+            }
+            case "remove" -> {
+                int idx = reqInt(args, "index");
+                if (idx < 0 || idx >= list.size()) throw new IllegalArgumentException("Invalid rule index: " + idx);
+                list.remove(idx);
+                yield Json.obj("removed", true, "count", list.size());
+            }
+            case "clear" -> {
+                list.clear();
+                yield Json.obj("cleared", true);
+            }
+            case "set_in_scope_only" -> {
+                boolean v = bool(args, "in_scope_only", false);
+                if (ws) ps.wsMatchReplaceInScopeOnly = v; else ps.matchReplaceInScopeOnly = v;
+                yield Json.obj("scope", ws ? "websocket" : "http", "in_scope_only", v);
+            }
+            default -> throw new IllegalArgumentException("Unknown match_replace action: " + action);
+        };
+    }
+
+    private Map<String, Object> manageProxyListeners(Map<String, Object> args) throws Exception {
+        ProxyServer ps = requireProxyServer();
+        String action = lower(reqStr(args, "action"));
+
+        return switch (action) {
+            case "list" -> {
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (ProxyListener l : ps.listeners()) {
+                    out.add(Json.obj(
+                            "running", l.running,
+                            "port", l.port,
+                            "bind_host", l.bindHost(),
+                            "interface", l.interfaceLabel(),
+                            "invisible", l.invisible,
+                            "http2", l.http2,
+                            "force_tls", l.forceTls,
+                            "redirect", l.redirectLabel()
+                    ));
+                }
+                yield Json.obj("summary", ps.listeningSummary(), "any_running", ps.anyRunning(), "listeners", out);
+            }
+            case "start" -> {
+                int port = reqInt(args, "port");
+                ProxyListener l = findListener(ps, port);
+                yield Json.obj("port", port, "started", ps.start(l), "running", l.running);
+            }
+            case "stop" -> {
+                int port = reqInt(args, "port");
+                ProxyListener l = findListener(ps, port);
+                ps.stop(l);
+                yield Json.obj("port", port, "stopped", true, "running", l.running);
+            }
+            case "start_all" -> {
+                ps.startAll();
+                yield Json.obj("any_running", ps.anyRunning(), "summary", ps.listeningSummary());
+            }
+            case "stop_all" -> {
+                ps.stopAll();
+                yield Json.obj("any_running", ps.anyRunning(), "summary", ps.listeningSummary());
+            }
+            case "get_ca_cert" -> {
+                var ca = ps.ca();
+                if (ca == null) throw new IllegalStateException("CA is not initialized.");
+                yield Json.obj("spki_fingerprint", ca.spkiFingerprint(), "pem", ca.caCertificatePem());
+            }
+            default -> throw new IllegalArgumentException("Unknown proxy_listeners action: " + action);
+        };
+    }
+
+    private static ProxyListener findListener(ProxyServer ps, int port) {
+        for (ProxyListener l : ps.listeners()) {
+            if (l.port == port) return l;
+        }
+        throw new IllegalArgumentException("No proxy listener found on port " + port);
+    }
+
+    private Map<String, Object> manageProxyOptions(Map<String, Object> args) {
+        ProxyServer ps = requireProxyServer();
+        String action = lower(reqStr(args, "action"));
+        if ("set".equals(action)) {
+            if (args.containsKey("unhide_hidden_fields")) ps.unhideHiddenFields = bool(args, "unhide_hidden_fields", ps.unhideHiddenFields);
+            if (args.containsKey("enable_disabled_fields")) ps.enableDisabledFields = bool(args, "enable_disabled_fields", ps.enableDisabledFields);
+            if (args.containsKey("remove_length_limits")) ps.removeLengthLimits = bool(args, "remove_length_limits", ps.removeLengthLimits);
+            if (args.containsKey("remove_js_validation")) ps.removeJsValidation = bool(args, "remove_js_validation", ps.removeJsValidation);
+            if (args.containsKey("strip_security_headers")) ps.stripSecurityHeaders = bool(args, "strip_security_headers", ps.stripSecurityHeaders);
+            if (args.containsKey("unpack_gzip")) ps.unpackGzip = bool(args, "unpack_gzip", ps.unpackGzip);
+            if (args.containsKey("log_out_of_scope")) ps.logOutOfScope = bool(args, "log_out_of_scope", ps.logOutOfScope);
+            if (args.containsKey("remove_secure_flag")) ps.removeSecureFlag = bool(args, "remove_secure_flag", ps.removeSecureFlag);
+            if (args.containsKey("https_links_to_http")) ps.httpsLinksToHttp = bool(args, "https_links_to_http", ps.httpsLinksToHttp);
+        } else if (!"get".equals(action)) {
+            throw new IllegalArgumentException("Unknown proxy_options action: " + action);
+        }
+        return Json.obj(
+                "unhide_hidden_fields", ps.unhideHiddenFields,
+                "enable_disabled_fields", ps.enableDisabledFields,
+                "remove_length_limits", ps.removeLengthLimits,
+                "remove_js_validation", ps.removeJsValidation,
+                "strip_security_headers", ps.stripSecurityHeaders,
+                "unpack_gzip", ps.unpackGzip,
+                "log_out_of_scope", ps.logOutOfScope,
+                "remove_secure_flag", ps.removeSecureFlag,
+                "https_links_to_http", ps.httpsLinksToHttp
+        );
+    }
+
+    private Map<String, Object> convertBodyEncoding(Map<String, Object> args) {
+        BodyEncoding.Kind target = BodyEncoding.Kind.valueOf(reqStr(args, "target_kind").toUpperCase(Locale.ROOT));
+        HttpService svc = null;
+        HttpMessage msg;
+
+        Integer entryNum = optInt(args, "entry_number");
+        if (entryNum != null) {
+            LogEntry e = findEntryByNumber(entryNum);
+            if (e == null) throw new IllegalArgumentException("No history entry #" + entryNum);
+            svc = e.service();
+            msg = e.request().copy();
+        } else {
+            String raw = reqStr(args, "raw_request");
+            msg = new HttpMessage(HttpClient.normaliseLineEndings(raw.getBytes(StandardCharsets.ISO_8859_1)));
+        }
+
+        BodyEncoding.Kind before = BodyEncoding.kindOf(msg);
+        boolean converted = BodyEncoding.convert(msg, target, BodyEncoding.newBoundary());
+        String sendTo = str(args, "send_to", "");
+        if (!sendTo.isEmpty() && svc != null && ctx.hasSink(sendTo)) {
+            ctx.sendTo(sendTo, svc, msg, null, "converted to " + target.name());
+        }
+
+        return Json.obj(
+                "converted", converted,
+                "from", before != null ? before.name() : "UNKNOWN",
+                "to", target.name(),
+                "raw_request", new String(msg.raw(), StandardCharsets.UTF_8)
+        );
+    }
+
+    private Map<String, Object> manageHistory(Map<String, Object> args) {
+        String action = lower(reqStr(args, "action"));
+        return switch (action) {
+            case "delete_entry" -> {
+                int num = reqInt(args, "entry_number");
+                LogEntry e = findEntryByNumber(num);
+                if (e == null) throw new IllegalArgumentException("No history entry #" + num);
+                ctx.store().remove(e);
+                yield Json.obj("deleted", true, "entry_number", num, "remaining", ctx.store().size());
+            }
+            case "clear_http_history" -> {
+                ctx.store().clear();
+                yield Json.obj("cleared", true, "remaining", ctx.store().size());
+            }
+            case "clear_websocket_history" -> {
+                ctx.wsStore().clear();
+                yield Json.obj("cleared", true, "remaining", ctx.wsStore().size());
+            }
+            default -> throw new IllegalArgumentException("Unknown manage_history action: " + action);
+        };
+    }
+
+    private Map<String, Object> manageDropStreamingScope(Map<String, Object> args) {
+        String type = lower(reqStr(args, "scope_type"));
+        Scope scope = switch (type) {
+            case "drop" -> ctx.dropScope();
+            case "streaming" -> ctx.streamingScope();
+            default -> throw new IllegalArgumentException("scope_type must be 'drop' or 'streaming'");
+        };
+        String action = lower(reqStr(args, "action"));
+        if ("get".equals(action)) {
+            List<Map<String, Object>> inc = new ArrayList<>();
+            for (Scope.Rule r : scope.include()) inc.add(formatRule(r));
+            List<Map<String, Object>> exc = new ArrayList<>();
+            for (Scope.Rule r : scope.exclude()) exc.add(formatRule(r));
+            return Json.obj("scope_type", type, "empty", scope.isEmpty(), "include", inc, "exclude", exc);
+        }
+
+        String url = reqStr(args, "url");
+        HttpService svc = HttpService.parse(url);
+        if (svc == null) throw new IllegalArgumentException("Invalid URL: " + url);
+        String path = extractPathAndQuery(url);
+        switch (action) {
+            case "include_url" -> scope.includeUrl(svc, path, false);
+            case "include_site" -> scope.includeSite(svc);
+            case "exclude_url" -> scope.excludeUrl(svc, path, false);
+            case "remove_url" -> scope.removeUrl(svc, path, false);
+            default -> throw new IllegalArgumentException("Unknown action: " + action);
+        }
+        ctx.saveDropScope();
+        return Json.obj("updated", true, "scope_type", type, "action", action, "url", url);
+    }
+
+    private Map<String, Object> getSavedConfigs() {
+        return Json.obj(
+                "scan_configs", ScanConfigStore.names(),
+                "login_flows", LoginStore.names()
+        );
+    }
+
+    private Map<String, Object> manageTaskSchedule(Map<String, Object> args) {
+        String action = lower(reqStr(args, "action"));
+        List<TaskSchedule.Entry> entries = new ArrayList<>(TaskSchedule.parse(ctx.settings().get(TaskSchedule.KEY, "")));
+
+        return switch (action) {
+            case "list" -> {
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (int i = 0; i < entries.size(); i++) {
+                    TaskSchedule.Entry e = entries.get(i);
+                    out.add(Json.obj("index", i, "time", e.time(), "repeat", e.repeat(), "task", e.task(), "daily", e.daily()));
+                }
+                yield Json.obj("count", out.size(), "entries", out);
+            }
+            case "add" -> {
+                String time = reqStr(args, "time");
+                String repeat = str(args, "repeat", TaskSchedule.ONCE);
+                String task = str(args, "task", TaskSchedule.PAUSE);
+                entries.add(new TaskSchedule.Entry(time, repeat, task));
+                ctx.settings().set(TaskSchedule.KEY, TaskSchedule.format(entries));
+                yield Json.obj("added", true, "count", entries.size());
+            }
+            case "remove" -> {
+                int idx = reqInt(args, "index");
+                if (idx < 0 || idx >= entries.size()) throw new IllegalArgumentException("Invalid schedule index: " + idx);
+                entries.remove(idx);
+                ctx.settings().set(TaskSchedule.KEY, TaskSchedule.format(entries));
+                yield Json.obj("removed", true, "count", entries.size());
+            }
+            case "clear" -> {
+                ctx.settings().set(TaskSchedule.KEY, "");
+                yield Json.obj("cleared", true);
+            }
+            default -> throw new IllegalArgumentException("Unknown task_schedule action: " + action);
+        };
+    }
+
+    private Map<String, Object> manageRestApi(Map<String, Object> args) {
+        RestApi api = ctx.restApi();
+        if (api == null) throw new IllegalStateException("RestApi is not available.");
+        String action = lower(reqStr(args, "action"));
+        switch (action) {
+            case "status" -> { /* fall through */ }
+            case "start" -> {
+                String url = str(args, "url", "");
+                if (!url.isEmpty()) ctx.settings().set(RestApi.URL, url);
+                ctx.settings().setBool(RestApi.RUNNING, true);
+                api.sync();
+            }
+            case "stop" -> {
+                ctx.settings().setBool(RestApi.RUNNING, false);
+                api.sync();
+            }
+            default -> throw new IllegalArgumentException("Unknown rest_api action: " + action);
+        }
+        return Json.obj(
+                "running", api.running(),
+                "port", api.port(),
+                "url", ctx.settings().get(RestApi.URL, RestApi.DEFAULT_URL),
+                "problem", api.problem()
+        );
     }
 
     // ---- Shared Helpers ----

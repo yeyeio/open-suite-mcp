@@ -3,17 +3,17 @@
 [![Latest Release](https://img.shields.io/github/v/release/yeyeio/open-suite-mcp?style=flat-square)](https://github.com/yeyeio/open-suite-mcp/releases/latest)
 [![License](https://img.shields.io/github/license/yeyeio/open-suite-mcp?style=flat-square)](LICENSE)
 [![Java 25](https://img.shields.io/badge/Java-25-orange?style=flat-square)](https://adoptium.net/)
-[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-40-blue?style=flat-square)](#available-mcp-tools-40)
+[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-50-blue?style=flat-square)](#available-mcp-tools-50)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/yeyeio/open-suite-mcp)
 
-**Open Suite MCP** (`opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **40 tools** for AI assistants such as Antigravity, Cursor, and Claude.
+**Open Suite MCP** (**OpenSuite MCP** / `opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **50 tools** for AI assistants such as Antigravity, Cursor, and Claude.
 
 ## Features
 
 - **Zero external dependencies** — built purely on JDK 25 (`com.sun.net.httpserver.HttpServer`) and Open Suite's `opensuite.core.ToolModule` API.
 - **Streamable HTTP MCP transport** (`POST /mcp`, JSON-RPC 2.0, `GET /health`) with optional Bearer token authentication.
 - **Built-in GUI tab (`mcp`)** inside Open Suite to configure host/port/token, start/stop the server, copy the MCP client config snippet, and monitor live tool calls.
-- **40 MCP tools** covering Proxy History, WebSockets, Site Map, Target Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer, Cookie Jar, Session Rules/Macros/Tracer, Decoder, Comparer, Sequencer, PoC generators, Custom Actions, and Report Exports.
+- **50 MCP tools** covering Proxy Intercept (ON/OFF, Forward/Edit/Drop), Match & Replace (HTTP & WebSocket), Proxy Listeners & CA, Proxy Options, HTTP/2, Proxy History, WebSockets, Site Map, Target/Drop/Streaming Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer, Cookie Jar, Session Rules/Macros/Tracer, Decoder, Comparer, Sequencer, Body Encoding Converter, PoC generators, Custom Actions, Task Schedule, REST API control, and Report Exports.
 
 ---
 
@@ -55,19 +55,27 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 
 ---
 
-## Available MCP Tools (40)
+## Available MCP Tools (50)
 
 ### 1. Suite & System
 - `get_suite_info` — Session overview (proxy port, project file, history/WS/issues/organizer/cookies/macros/alerts counts, Collaborator status, available `send_to` sinks)
 - `get_alerts` — List, add, or clear Event Log alerts
 - `manage_settings` — Read/write Open Suite `Settings` and list Upstream Proxy rules
 - `get_memory_usage` — Live memory usage breakdown (app, ZAP engine, browser/others, data, machine RAM)
+- `get_saved_configs` — List saved Scan Configurations and Login Flows
+- `manage_task_schedule` — List, add, remove, or clear scheduled automatic Pause/Resume entries
+- `manage_rest_api` — Check status or start/stop Open Suite's built-in REST API
 
-### 2. Proxy, HTTP & WebSocket History
+### 2. Proxy Intercept, Match & Replace, Listeners, History & WebSockets
+- `proxy_intercept` — Toggle Proxy Intercept on/off, inspect pending intercepted request/response, forward (with optional edits), drop, or release all
+- `manage_match_replace` — List, add, toggle, remove, or clear HTTP and WebSocket Match & Replace rules
+- `manage_proxy_listeners` — List, start, or stop Proxy listeners and retrieve the Proxy CA certificate (PEM & SPKI fingerprint)
+- `manage_proxy_options` — Get/set Proxy response modification and transport flags (unhide hidden fields, strip security headers, unpack gzip, log out of scope, etc.)
 - `get_proxy_history` — Filter and paginate recorded HTTP traffic (`host`, `method`, `status_code`, `search`, `in_scope_only`, `limit`, `offset`)
 - `get_http_message` — Full HTTP request, parsed parameters, and response by `entry_number`
 - `search_http_history` — Regex or substring search across raw requests and responses
 - `annotate_entry` — Set `notes` and `highlight` color on a history entry
+- `manage_history` — Delete a specific HTTP history entry or clear HTTP / WebSocket history
 - `get_websocket_history` — List recorded WebSocket frames (`host`, `direction`, `limit`)
 - `manage_tls_passthrough` — Inspect or modify Proxy TLS Pass-Through hosts (`list`, `add`, `remove`, `set_auto_add`)
 
@@ -75,6 +83,7 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 - `get_site_map` — Structured Site Map summary grouped by origin, path, and HTTP methods
 - `get_scope` — Read Target Scope include and exclude rules
 - `update_scope` — Include or exclude a URL or whole site in Target Scope
+- `manage_drop_streaming_scope` — Inspect or modify Drop Out-of-Scope and Streaming Scope rules
 - `analyze_target` — Run `TargetAnalysis` to list dynamic URLs, static URLs, and all parameters with types
 - `find_content` — Run `ContentFinder` to extract HTML/JS `comments`, `scripts`, or `references`
 - `extract_links` — Extract links and endpoints from recorded HTML/JS responses via `LinkFinder`
@@ -82,7 +91,8 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 - `compare_site_maps` — Compare two site maps/hosts via `SiteMapCompare` and flag access-control concerns
 
 ### 4. Repeater & Intruder
-- `send_http_request` — Send HTTP/HTTPS requests via Open Suite's `HttpClient` (raw or structured, optional redirects, Cookie Jar integration, and history recording)
+- `send_http_request` — Send HTTP/1.1 or HTTP/2 requests via Open Suite's `HttpClient` (raw or structured, optional redirects, Cookie Jar integration, and history recording)
+- `convert_body_encoding` — Convert HTTP request bodies between `FORM` (urlencoded), `MULTIPART`, and `JSON`
 - `run_intruder_batch` — Sniper-style batch sender substituting `§PAYLOAD§` markers with a payload list and optional grep matching
 - `send_to_tool` — Send a request to any Open Suite sink (`repeater`, `intruder`, `comparer`, `decoder`, `organizer`, `sequencer`, etc.)
 

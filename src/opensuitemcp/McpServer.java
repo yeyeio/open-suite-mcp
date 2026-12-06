@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 public final class McpServer {
 
     private static final String SERVER_NAME = "opensuite-mcp";
-    private static final String SERVER_VERSION = "1.2.0";
+    private static final String SERVER_VERSION = "latest";
     private static final String DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
     private final OpenSuiteTools tools;
