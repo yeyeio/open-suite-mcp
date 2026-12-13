@@ -3,17 +3,17 @@
 [![Latest Release](https://img.shields.io/github/v/release/yeyeio/open-suite-mcp?style=flat-square)](https://github.com/yeyeio/open-suite-mcp/releases/latest)
 [![License](https://img.shields.io/github/license/yeyeio/open-suite-mcp?style=flat-square)](LICENSE)
 [![Java 25](https://img.shields.io/badge/Java-25-orange?style=flat-square)](https://adoptium.net/)
-[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-56-blue?style=flat-square)](#available-mcp-tools-56)
+[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-57-blue?style=flat-square)](#available-mcp-tools-57)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/yeyeio/open-suite-mcp)
 
-**Open Suite MCP** (**OpenSuite MCP** / `opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **56 tools** for AI assistants such as Antigravity, Cursor, and Claude.
+**Open Suite MCP** (**OpenSuite MCP** / `opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **57 tools** for AI assistants such as Antigravity, Cursor, and Claude.
 
 ## Features
 
 - **Zero external dependencies** — built purely on JDK 25 (`com.sun.net.httpserver.HttpServer`) and Open Suite's `opensuite.core.ToolModule` API.
 - **Streamable HTTP MCP transport** (`POST /mcp`, JSON-RPC 2.0, `GET /health`) with optional Bearer token authentication.
 - **Built-in GUI tab (`mcp`)** inside Open Suite to configure host/port/token, start/stop the server, copy the MCP client config snippet, and monitor live tool calls.
-- **56 MCP tools** covering Proxy Intercept (ON/OFF, Forward/Edit/Drop), Match & Replace (HTTP & WebSocket), Proxy Listeners & CA, Proxy Options, HTTP/2, Race Condition Testing (Single-Packet HTTP/2, Last-Byte Sync, Start-Together), Locator Search & Live Traffic Watches, Built-in Intruder & SecLists Payload Lists, DNS Cache, Proxy History, WebSockets, Site Map, Target/Drop/Streaming Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer (with response timing), Cookie Jar, Session Rules/Macros/Tracer, Decoder & Crypto/JWT (AES, HMAC, JWT Sign/Verify), Masked Comparer, Sequencer, Body Encoding Converter, PoC generators, Custom Actions, Task Schedule, REST API control, and Report Exports.
+- **57 MCP tools** covering Proxy Intercept (ON/OFF, Forward/Edit/Drop), Match & Replace (HTTP & WebSocket), Proxy Listeners & CA, Proxy Options, HTTP/2, Race Condition Testing (Single-Packet HTTP/2, Last-Byte Sync, Start-Together), Locator Search & Live Traffic Watches, Custom Scan Checks, Built-in Intruder & SecLists Payload Lists, DNS Cache, Proxy History, WebSockets, Site Map, Target/Drop/Streaming Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer (with response timing), Cookie Jar, Session Rules/Macros/Tracer, Decoder & Crypto/JWT (AES, HMAC, JWT Sign/Verify), Masked Comparer, Sequencer, Body Encoding Converter, PoC generators, Custom Actions, Task Schedule, REST API control, and Report Exports.
 
 ---
 
@@ -55,7 +55,7 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 
 ---
 
-## Available MCP Tools (56)
+## Available MCP Tools (57)
 
 ### 1. Suite & System
 - `get_suite_info` — Session overview (proxy port, project file, history/WS/issues/organizer/cookies/macros/alerts counts, Collaborator status, available `send_to` sinks)
@@ -103,6 +103,7 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 - `get_scan_tasks` — List running and finished Dashboard scan tasks with progress
 - `start_scan` — Launch a crawl (and optional active audit) scan on a target URL
 - `control_scan_tasks` — `pause_all` or `resume_all` Dashboard tasks
+- `manage_scan_checks` — Control Custom Scan Checks (`status`, `set_live`, `run_on_history`, `remove_findings`)
 - `get_issues` — List vulnerability findings (filter by severity, host, false positives)
 - `create_issue` — Add a custom finding to the Dashboard and Site Map
 - `update_issue` — Mark false positives, add comments, or delete matching issues
