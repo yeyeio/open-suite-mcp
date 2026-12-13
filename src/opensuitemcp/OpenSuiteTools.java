@@ -34,6 +34,7 @@ import opensuite.race.Signature;
 import opensuite.race.SinglePacketH2;
 import opensuite.report.Export;
 import opensuite.script.RunResult;
+import opensuite.script.ScanChecks;
 import opensuite.session.Cookie;
 import opensuite.session.Macro;
 import opensuite.session.SessionManager;
@@ -710,6 +711,16 @@ public final class OpenSuiteTools {
                 ), "action")
         ));
 
+        tools.add(tool(
+                "manage_scan_checks",
+                "Control Open Suite's Custom Scan Checks engine (check live status, toggle live mode, inspect check stats, run a check across history, or remove its findings).",
+                schema(Json.obj(
+                        "action", prop("string", "One of: status, set_live, run_on_history, remove_findings"),
+                        "name", prop("string", "Custom scan check name (optional for status; required for run_on_history and remove_findings)"),
+                        "live", prop("boolean", "Enable/disable live custom scan checks (for action=set_live)")
+                ), "action")
+        ));
+
         return tools;
     }
 
@@ -772,6 +783,7 @@ public final class OpenSuiteTools {
             case "crypto_jwt" -> cryptoJwt(args);
             case "manage_dns_cache" -> manageDnsCache(args);
             case "get_payload_lists" -> getPayloadLists(args);
+            case "manage_scan_checks" -> manageScanChecks(args);
             default -> throw new IllegalArgumentException("Unknown tool: " + name);
         };
     }
@@ -2727,6 +2739,63 @@ public final class OpenSuiteTools {
             throw new IllegalArgumentException("Payload list not found: " + id);
         }
         throw new IllegalArgumentException("Unknown get_payload_lists action: " + action);
+    }
+
+    private Map<String, Object> manageScanChecks(Map<String, Object> args) {
+        ScanChecks sc = ctx.scanChecks();
+        if (sc == null) throw new IllegalStateException("Custom ScanChecks engine is not available.");
+        String action = lower(reqStr(args, "action"));
+        return switch (action) {
+            case "status" -> {
+                String name = str(args, "name", "");
+                Map<String, Object> res = Json.obj(
+                        "live", sc.isLive(),
+                        "paused", sc.paused(),
+                        "dropped", sc.dropped(),
+                        "skipped", sc.skipped()
+                );
+                if (!name.isEmpty()) {
+                    ScanChecks.Status st = sc.status(name);
+                    res.put("check_name", name);
+                    res.put("finding_count", sc.findingCount(name));
+                    if (st != null) {
+                        res.put("check_status", Json.obj(
+                                "switched_off", st.switchedOff(),
+                                "off_reason", st.offReason(),
+                                "last_run_at", st.lastRunAt(),
+                                "last_scope", st.lastScope(),
+                                "checked", st.checked(),
+                                "findings", st.findings(),
+                                "failed", st.failed(),
+                                "last_error", st.lastError()
+                        ));
+                    }
+                }
+                yield res;
+            }
+            case "set_live" -> {
+                boolean live = bool(args, "live", true);
+                sc.live(live);
+                yield Json.obj("live", sc.isLive());
+            }
+            case "run_on_history" -> {
+                String name = reqStr(args, "name");
+                ScanChecks.Run run = sc.runOnHistory(name, () -> false);
+                yield Json.obj(
+                        "name", name,
+                        "checked", run.checked(),
+                        "findings", run.findings(),
+                        "failed", run.failed(),
+                        "stopped", run.stopped()
+                );
+            }
+            case "remove_findings" -> {
+                String name = reqStr(args, "name");
+                int removed = sc.removeFindings(name);
+                yield Json.obj("name", name, "removed", removed);
+            }
+            default -> throw new IllegalArgumentException("Unknown manage_scan_checks action: " + action);
+        };
     }
 
     // ---- Shared Helpers ----
