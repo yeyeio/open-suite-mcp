@@ -3,17 +3,17 @@
 [![Latest Release](https://img.shields.io/github/v/release/yeyeio/open-suite-mcp?style=flat-square)](https://github.com/yeyeio/open-suite-mcp/releases/latest)
 [![License](https://img.shields.io/github/license/yeyeio/open-suite-mcp?style=flat-square)](LICENSE)
 [![Java 25](https://img.shields.io/badge/Java-25-orange?style=flat-square)](https://adoptium.net/)
-[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-50-blue?style=flat-square)](#available-mcp-tools-50)
+[![MCP Tools](https://img.shields.io/badge/MCP%20Tools-56-blue?style=flat-square)](#available-mcp-tools-56)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/yeyeio/open-suite-mcp)
 
-**Open Suite MCP** (**OpenSuite MCP** / `opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **50 tools** for AI assistants such as Antigravity, Cursor, and Claude.
+**Open Suite MCP** (**OpenSuite MCP** / `opensuite-mcp`) is a zero-dependency native Java extension (`.jar`) that turns [Open Suite](https://github.com/scottsturrock/open-suite) into a **Model Context Protocol (MCP)** Streamable HTTP server with **56 tools** for AI assistants such as Antigravity, Cursor, and Claude.
 
 ## Features
 
 - **Zero external dependencies** — built purely on JDK 25 (`com.sun.net.httpserver.HttpServer`) and Open Suite's `opensuite.core.ToolModule` API.
 - **Streamable HTTP MCP transport** (`POST /mcp`, JSON-RPC 2.0, `GET /health`) with optional Bearer token authentication.
 - **Built-in GUI tab (`mcp`)** inside Open Suite to configure host/port/token, start/stop the server, copy the MCP client config snippet, and monitor live tool calls.
-- **50 MCP tools** covering Proxy Intercept (ON/OFF, Forward/Edit/Drop), Match & Replace (HTTP & WebSocket), Proxy Listeners & CA, Proxy Options, HTTP/2, Proxy History, WebSockets, Site Map, Target/Drop/Streaming Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer, Cookie Jar, Session Rules/Macros/Tracer, Decoder, Comparer, Sequencer, Body Encoding Converter, PoC generators, Custom Actions, Task Schedule, REST API control, and Report Exports.
+- **56 MCP tools** covering Proxy Intercept (ON/OFF, Forward/Edit/Drop), Match & Replace (HTTP & WebSocket), Proxy Listeners & CA, Proxy Options, HTTP/2, Race Condition Testing (Single-Packet HTTP/2, Last-Byte Sync, Start-Together), Locator Search & Live Traffic Watches, Built-in Intruder & SecLists Payload Lists, DNS Cache, Proxy History, WebSockets, Site Map, Target/Drop/Streaming Scope, Target Analysis, Content Discovery, Link Finder, Repeater, Intruder-style batch requests, Scanner & Dashboard Tasks, Issues, Collaborator (OAST), Organizer (with response timing), Cookie Jar, Session Rules/Macros/Tracer, Decoder & Crypto/JWT (AES, HMAC, JWT Sign/Verify), Masked Comparer, Sequencer, Body Encoding Converter, PoC generators, Custom Actions, Task Schedule, REST API control, and Report Exports.
 
 ---
 
@@ -55,13 +55,14 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 
 ---
 
-## Available MCP Tools (50)
+## Available MCP Tools (56)
 
 ### 1. Suite & System
 - `get_suite_info` — Session overview (proxy port, project file, history/WS/issues/organizer/cookies/macros/alerts counts, Collaborator status, available `send_to` sinks)
 - `get_alerts` — List, add, or clear Event Log alerts
 - `manage_settings` — Read/write Open Suite `Settings` and list Upstream Proxy rules
 - `get_memory_usage` — Live memory usage breakdown (app, ZAP engine, browser/others, data, machine RAM)
+- `manage_dns_cache` — Check Open Suite's internal DNS cache size/settings or clear the DNS cache
 - `get_saved_configs` — List saved Scan Configurations and Login Flows
 - `manage_task_schedule` — List, add, remove, or clear scheduled automatic Pause/Resume entries
 - `manage_rest_api` — Check status or start/stop Open Suite's built-in REST API
@@ -90,10 +91,12 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 - `content_discovery` — Run `ContentDiscovery` path enumeration with a wordlist
 - `compare_site_maps` — Compare two site maps/hosts via `SiteMapCompare` and flag access-control concerns
 
-### 4. Repeater & Intruder
+### 4. Repeater, Intruder & Race Condition Testing
 - `send_http_request` — Send HTTP/1.1 or HTTP/2 requests via Open Suite's `HttpClient` (raw or structured, optional redirects, Cookie Jar integration, and history recording)
 - `convert_body_encoding` — Convert HTTP request bodies between `FORM` (urlencoded), `MULTIPART`, and `JSON`
 - `run_intruder_batch` — Sniper-style batch sender substituting `§PAYLOAD§` markers with a payload list and optional grep matching
+- `get_payload_lists` — Browse and fetch items from Open Suite's built-in Intruder & SecLists predefined payload lists
+- `run_race_test` — Run synchronized parallel race-condition tests (`SinglePacketH2`, `LastByteRelease`, `StartTogether`) with grouped outcome & timing analysis
 - `send_to_tool` — Send a request to any Open Suite sink (`repeater`, `intruder`, `comparer`, `decoder`, `organizer`, `sequencer`, etc.)
 
 ### 5. Scanner, Dashboard Tasks & Issues
@@ -117,10 +120,13 @@ If you set an optional Bearer token in the **mcp** tab, include the header:
 - `manage_macros` — `list` or `run` configured Session Macros
 - `manage_session_rules` — List Session Handling rules and control/read the Session Tracer (`list_rules`, `start_trace`, `stop_trace`, `get_trace`, `clear_trace`)
 
-### 9. Decoder, Comparer & Sequencer
+### 9. Decoder, Crypto/JWT, Comparer, Sequencer & Locator
 - `decode_encode` — Encode, decode, or hash strings (`url`, `base64`, `base64url`, `hex`, `html`, `jwt_decode`, `md5`, `sha1`, `sha256`, `sha512`)
-- `compare_messages` — Line-by-line diff between two texts or two history entries
+- `crypto_jwt` — HMAC (`HS256`/`HS384`/`HS512`), AES-GCM / AES-CBC encrypt & decrypt, and JWT sign & verify
+- `compare_messages` — Line-by-line diff between two texts or two history entries, with optional regex `masks` to ignore dynamic values (timestamps, UUIDs, CSRF tokens)
 - `analyze_tokens` — Shannon entropy and randomness analysis for token samples
+- `locator_search` — Structured search across HTTP history (`TEXT`, `COMMENTS`, `SCRIPTS`, `REFERENCES`, `PARAMETERS`) with request/response header & body part filters
+- `manage_watches` — Create and monitor live traffic Locator Watches (`list`, `add`, `toggle`, `hits`, `clear_hits`, `remove`)
 
 ### 10. PoC Generators, Scripts & Export
 - `generate_poc` — Generate CSRF (`CsrfPoc`) or Clickjacking (`ClickjackPoc`) HTML proof-of-concepts

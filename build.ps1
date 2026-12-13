@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 if (-not $OpenSuiteJar) {
-    $found = Get-ChildItem -Path "D:\Program Files\OpenSuite\app" -Filter "opensuite*.jar" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $found = Get-ChildItem -Path "D:\Program Files\OpenSuite\app" -Filter "opensuite*.jar" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($found) {
         $OpenSuiteJar = $found.FullName
     } else {

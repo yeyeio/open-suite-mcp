@@ -21,6 +21,7 @@ public final class McpExtension implements ToolModule {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private SuiteContext ctx;
+    private OpenSuiteTools tools;
     private McpServer server;
 
     private JTextField hostField;
@@ -89,7 +90,8 @@ public final class McpExtension implements ToolModule {
     @Override
     public void init(SuiteContext ctx) {
         this.ctx = ctx;
-        this.server = new McpServer(new OpenSuiteTools(ctx), this::log);
+        this.tools = new OpenSuiteTools(ctx);
+        this.server = new McpServer(this.tools, this::log);
 
         String savedHost = ctx.settings().get(KEY_HOST, "127.0.0.1");
         int savedPort = ctx.settings().getInt(KEY_PORT, 9876);
@@ -110,6 +112,9 @@ public final class McpExtension implements ToolModule {
 
     @Override
     public void shutdown() {
+        if (tools != null) {
+            tools.shutdown();
+        }
         if (server != null) {
             server.stop();
         }

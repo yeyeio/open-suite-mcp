@@ -9,6 +9,10 @@ import opensuite.engagement.SiteMapCompare;
 import opensuite.engagement.TargetAnalysis;
 import opensuite.engine.LoginStore;
 import opensuite.engine.ScanConfigStore;
+import opensuite.intruder.lists.PredefinedLists;
+import opensuite.locator.LocatorSearch;
+import opensuite.locator.LocatorWatcher;
+import opensuite.locator.Watch;
 import opensuite.oast.Collaborator;
 import opensuite.oast.Interaction;
 import opensuite.organizer.OrganizerItem;
@@ -18,6 +22,16 @@ import opensuite.proxy.ProxyListener;
 import opensuite.proxy.ProxyServer;
 import opensuite.proxy.ProxyTool;
 import opensuite.proxy.TlsPassThrough;
+import opensuite.race.Outcome;
+import opensuite.race.RaceAnalysis;
+import opensuite.race.RaceReport;
+import opensuite.race.RaceRequest;
+import opensuite.race.RaceRunner;
+import opensuite.race.ReleaseStrategy;
+import opensuite.race.Round;
+import opensuite.race.Sender;
+import opensuite.race.Signature;
+import opensuite.race.SinglePacketH2;
 import opensuite.report.Export;
 import opensuite.script.RunResult;
 import opensuite.session.Cookie;
@@ -43,9 +57,19 @@ public final class OpenSuiteTools {
 
     private final SuiteContext ctx;
     private final HttpClient httpClient = new HttpClient();
+    private final Map<String, Watch> watches = new LinkedHashMap<>();
+    private LocatorWatcher watcher;
 
     public OpenSuiteTools(SuiteContext ctx) {
         this.ctx = ctx;
+    }
+
+    public synchronized void shutdown() {
+        if (watcher != null) {
+            watcher.stop(ctx.store());
+            watcher = null;
+        }
+        watches.clear();
     }
 
     public List<Map<String, Object>> listTools() {
@@ -370,13 +394,15 @@ public final class OpenSuiteTools {
 
         tools.add(tool(
                 "compare_messages",
-                "Comparer utility: line-by-line diff between two raw texts or two HTTP history entries.",
+                "Comparer utility: line-by-line diff between two raw texts or two HTTP history entries, with optional regex masks for dynamic fields (timestamps, UUIDs, CSRF tokens).",
                 schema(Json.obj(
                         "entry_a", prop("integer", "First history entry number (optional if text_a provided)"),
                         "entry_b", prop("integer", "Second history entry number (optional if text_b provided)"),
                         "part", prop("string", "When comparing entries: 'request' or 'response' (default 'response')"),
                         "text_a", prop("string", "First raw text to compare"),
-                        "text_b", prop("string", "Second raw text to compare")
+                        "text_b", prop("string", "Second raw text to compare"),
+                        "masks", Json.obj("type", "array", "items", Json.obj("type", "string"), "description", "Optional list of regex patterns replaced with <MASKED> before comparing"),
+                        "ignore_whitespace", prop("boolean", "Collapse runs of spaces/tabs before comparing (default false)")
                 ))
         ));
 
@@ -599,6 +625,91 @@ public final class OpenSuiteTools {
                 ), "action")
         ));
 
+        // ---- 13. Race Condition, Locator Search & Watches, Crypto/JWT, DNS Cache & Payload Lists ----
+        tools.add(tool(
+                "run_race_test",
+                "Run a synchronized parallel race-condition test using Open Suite's RaceRunner (Single-Packet HTTP/2, Last-Byte Sync, or Start-Together) and return grouped response analysis.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: run (default), list_strategies"),
+                        "url", prop("string", "Target URL (required if entry_number not provided)"),
+                        "raw_request", prop("string", "Raw HTTP request to race (required if entry_number not provided)"),
+                        "entry_number", prop("integer", "Optional history entry number to clone and race"),
+                        "count", prop("integer", "Number of parallel requests per round (2-30, default 10)"),
+                        "rounds", prop("integer", "Number of rounds to run (1-5, default 1)"),
+                        "strategy", prop("string", "Release strategy id (use action=list_strategies to see ids; default auto-picks first available)"),
+                        "http_mode", prop("string", "HTTP_1, HTTP_2, or AUTO (default AUTO)"),
+                        "timeout_ms", prop("integer", "Per-round timeout in milliseconds (default 15000)")
+                ))
+        ));
+
+        tools.add(tool(
+                "locator_search",
+                "Run Open Suite's LocatorSearch across recorded HTTP history (supports TEXT, COMMENTS, SCRIPTS, REFERENCES, PARAMETERS with part filters).",
+                schema(Json.obj(
+                        "type", prop("string", "One of: TEXT (default), COMMENTS, SCRIPTS, REFERENCES, PARAMETERS"),
+                        "query", prop("string", "Search text or regex pattern"),
+                        "regex", prop("boolean", "Treat query as regex (default false)"),
+                        "match_case", prop("boolean", "Case-sensitive match (default false)"),
+                        "invert", prop("boolean", "Return entries that do NOT match (default false)"),
+                        "in_scope_only", prop("boolean", "Search only in-scope entries (default false)"),
+                        "request_headers", prop("boolean", "Search request headers (default true)"),
+                        "request_body", prop("boolean", "Search request body (default true)"),
+                        "response_headers", prop("boolean", "Search response headers (default true)"),
+                        "response_body", prop("boolean", "Search response body (default true)"),
+                        "limit", prop("integer", "Max hits to return (default 50, max 200)")
+                ))
+        ));
+
+        tools.add(tool(
+                "manage_watches",
+                "Manage live traffic Locator Watches that continuously monitor incoming proxy traffic for matching patterns.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: list, add, toggle, hits, clear_hits, remove"),
+                        "name", prop("string", "Unique watch name (required for add/toggle/hits/clear_hits/remove)"),
+                        "type", prop("string", "Watch search type: TEXT (default), COMMENTS, SCRIPTS, REFERENCES, PARAMETERS"),
+                        "query", prop("string", "Pattern to watch for (for add)"),
+                        "regex", prop("boolean", "Treat query as regex (default false)"),
+                        "match_case", prop("boolean", "Case-sensitive match (default false)"),
+                        "enabled", prop("boolean", "Enable/disable watch (for toggle)"),
+                        "mark_read", prop("boolean", "Mark hits as read when fetching hits (default true)"),
+                        "limit", prop("integer", "Max hits to return (default 50)")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "crypto_jwt",
+                "Decoder crypto & JWT operations: HMAC (SHA256/384/512), AES-GCM / AES-CBC encrypt & decrypt, and JWT sign & verify.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: hmac, aes_encrypt, aes_decrypt, jwt_sign, jwt_verify"),
+                        "algorithm", prop("string", "For hmac/jwt_sign: HS256 (default), HS384, HS512"),
+                        "mode", prop("string", "For AES: GCM (default) or CBC"),
+                        "key", prop("string", "Secret key string (for hmac/jwt) or Base64-encoded AES key (16/24/32 bytes)"),
+                        "iv", prop("string", "Base64-encoded IV/nonce (optional for aes_encrypt; required for aes_decrypt)"),
+                        "input", prop("string", "Input plaintext, ciphertext (Base64 for aes_decrypt), JWT token (for jwt_verify), or JSON payload (for jwt_sign)"),
+                        "header", prop("string", "Optional custom JWT header JSON (for jwt_sign)"),
+                        "format", prop("string", "HMAC output format: hex (default), base64, base64url")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "manage_dns_cache",
+                "Inspect or clear Open Suite's internal DNS cache (NetworkConfig).",
+                schema(Json.obj(
+                        "action", prop("string", "One of: status, clear")
+                ), "action")
+        ));
+
+        tools.add(tool(
+                "get_payload_lists",
+                "Browse or retrieve items from Open Suite's built-in Intruder & SecLists predefined payload lists.",
+                schema(Json.obj(
+                        "action", prop("string", "One of: list, get"),
+                        "id", prop("string", "Payload list id from action=list (required for action=get)"),
+                        "limit", prop("integer", "Max items to return (default 100, max 1000)"),
+                        "offset", prop("integer", "Starting offset (default 0)")
+                ), "action")
+        ));
+
         return tools;
     }
 
@@ -655,6 +766,12 @@ public final class OpenSuiteTools {
             case "get_saved_configs" -> getSavedConfigs();
             case "manage_task_schedule" -> manageTaskSchedule(args);
             case "manage_rest_api" -> manageRestApi(args);
+            case "run_race_test" -> runRaceTest(args);
+            case "locator_search" -> locatorSearch(args);
+            case "manage_watches" -> manageWatches(args);
+            case "crypto_jwt" -> cryptoJwt(args);
+            case "manage_dns_cache" -> manageDnsCache(args);
+            case "get_payload_lists" -> getPayloadLists(args);
             default -> throw new IllegalArgumentException("Unknown tool: " + name);
         };
     }
@@ -1458,6 +1575,7 @@ public final class OpenSuiteTools {
                     "path", item.path(),
                     "query", item.query(),
                     "notes", item.notes,
+                    "response_ms", item.responseMillis,
                     "time", item.time
             ));
         }
@@ -1603,7 +1721,7 @@ public final class OpenSuiteTools {
             HttpMessage mb = "request".equals(part) ? eb.request() : eb.response();
             b = mb == null ? "" : new String(mb.raw(), StandardCharsets.UTF_8);
         }
-        return SuiteUtilities.diffLines(a, b);
+        return SuiteUtilities.diffLines(a, b, strList(args, "masks"), bool(args, "ignore_whitespace", false));
     }
 
     private Map<String, Object> analyzeTokens(Map<String, Object> args) {
@@ -2295,6 +2413,320 @@ public final class OpenSuiteTools {
                 "url", ctx.settings().get(RestApi.URL, RestApi.DEFAULT_URL),
                 "problem", api.problem()
         );
+    }
+
+    // ---- 13. Race Condition, Locator Search & Watches, Crypto/JWT, DNS Cache & Payload Lists ----
+
+    private Map<String, Object> runRaceTest(Map<String, Object> args) {
+        String action = lower(str(args, "action", "run"));
+        List<ReleaseStrategy> strategies = ReleaseStrategy.all();
+        if ("list_strategies".equals(action)) {
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (ReleaseStrategy s : strategies) {
+                out.add(Json.obj(
+                        "id", s.id(),
+                        "title", s.title(),
+                        "help", s.help(),
+                        "supports_http1", s.supports(HttpMode.HTTP_1),
+                        "supports_http2", s.supports(HttpMode.HTTP_2)
+                ));
+            }
+            return Json.obj("count", out.size(), "strategies", out);
+        }
+
+        HttpService svc;
+        HttpMessage reqMsg;
+        Integer entryNum = optInt(args, "entry_number");
+        if (entryNum != null) {
+            LogEntry e = findEntryByNumber(entryNum);
+            if (e == null) throw new IllegalArgumentException("No history entry #" + entryNum);
+            svc = e.service();
+            reqMsg = e.request().copy();
+        } else {
+            String url = reqStr(args, "url");
+            String raw = reqStr(args, "raw_request");
+            svc = HttpService.parse(url);
+            if (svc == null) throw new IllegalArgumentException("Invalid URL: " + url);
+            reqMsg = new HttpMessage(HttpClient.normaliseLineEndings(raw.getBytes(StandardCharsets.ISO_8859_1)));
+        }
+
+        int count = clamp(intVal(args, "count", 10), 2, Math.min(30, RaceRunner.MAX_REQUESTS));
+        int rounds = clamp(intVal(args, "rounds", 1), 1, Math.min(5, RaceRunner.MAX_ROUNDS));
+        long timeoutMs = clamp(intVal(args, "timeout_ms", 15000), 1000, 60000);
+
+        HttpMode mode;
+        try {
+            mode = HttpMode.valueOf(str(args, "http_mode", "AUTO").toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            mode = HttpMode.AUTO;
+        }
+
+        String stratId = str(args, "strategy", "");
+        ReleaseStrategy chosen = null;
+        if (!stratId.isEmpty()) {
+            for (ReleaseStrategy s : strategies) {
+                if (s.id().equalsIgnoreCase(stratId) || s.title().equalsIgnoreCase(stratId)) { chosen = s; break; }
+            }
+            if (chosen == null) throw new IllegalArgumentException("Unknown strategy '" + stratId + "'. Use action=list_strategies.");
+        } else {
+            chosen = strategies.get(0);
+        }
+
+        List<RaceRequest> batch = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            HttpClient.Options opt = new HttpClient.Options();
+            opt.mode = mode;
+            opt.updateContentLength = true;
+            opt.unpackGzip = true;
+            batch.add(new RaceRequest("req-" + (i + 1), svc, reqMsg.copy(), opt));
+        }
+
+        RaceRunner runner = new RaceRunner(Sender.http(), new SinglePacketH2(), chosen, timeoutMs, 0L);
+        RaceReport report = runner.run(batch, rounds, null);
+
+        List<Map<String, Object>> roundResults = new ArrayList<>();
+        for (Round r : report.rounds()) {
+            List<Map<String, Object>> groups = new ArrayList<>();
+            for (RaceAnalysis.Group g : RaceAnalysis.groups(r, Signature.statusLengthBody())) {
+                groups.add(Json.obj("label", g.label(), "count", g.count()));
+            }
+            List<Map<String, Object>> outcomes = new ArrayList<>();
+            for (Outcome o : r.outcomes()) {
+                outcomes.add(Json.obj(
+                        "index", o.index(),
+                        "label", o.label(),
+                        "order", o.order(),
+                        "millis", o.millis(),
+                        "answered", o.answered(),
+                        "status_code", o.result() != null && o.result().response != null ? o.result().response.statusCode() : 0,
+                        "response_length", o.result() != null && o.result().response != null ? o.result().response.length() : 0,
+                        "error", o.error()
+                ));
+            }
+            roundResults.add(Json.obj(
+                    "round", r.number(),
+                    "timed_out", r.timedOut(),
+                    "spread_ms", Math.round(r.spreadMillis() * 100.0) / 100.0,
+                    "groups", groups,
+                    "outcomes", outcomes
+            ));
+        }
+
+        return Json.obj(
+                "url", svc.url(),
+                "strategy", chosen.id(),
+                "count", count,
+                "rounds", rounds,
+                "cancelled", report.cancelled(),
+                "results", roundResults
+        );
+    }
+
+    private Map<String, Object> locatorSearch(Map<String, Object> args) {
+        LocatorSearch.Type type = LocatorSearch.Type.valueOf(str(args, "type", "TEXT").toUpperCase(Locale.ROOT));
+        String query = str(args, "query", "");
+        boolean regex = bool(args, "regex", false);
+        boolean matchCase = bool(args, "match_case", false);
+        boolean invert = bool(args, "invert", false);
+        boolean inScopeOnly = bool(args, "in_scope_only", false);
+        int limit = clamp(intVal(args, "limit", 50), 1, 200);
+
+        LocatorSearch.Parts parts = new LocatorSearch.Parts(
+                bool(args, "request_headers", true),
+                bool(args, "request_body", true),
+                bool(args, "response_headers", true),
+                bool(args, "response_body", true)
+        );
+        LocatorSearch.Options opt = new LocatorSearch.Options(type, query, regex, matchCase, invert, parts);
+        String problem = LocatorSearch.problem(opt);
+        if (problem != null && !problem.isEmpty()) {
+            throw new IllegalArgumentException(problem);
+        }
+
+        List<LocatorSearch.Hit> hits = LocatorSearch.search(
+                ctx.store().all(),
+                opt,
+                inScopeOnly ? e -> ctx.scope().isInScope(e) : e -> true,
+                () -> false
+        );
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = hits.size() - 1; i >= 0 && out.size() < limit; i--) {
+            LocatorSearch.Hit h = hits.get(i);
+            Map<String, Object> item = summarizeEntry(h.entry());
+            item.put("match_count", h.count());
+            item.put("preview", truncate(h.preview(), 400));
+            out.add(item);
+        }
+        return Json.obj("type", type.name(), "query", query, "total_hits", hits.size(), "returned", out.size(), "hits", out);
+    }
+
+    private synchronized Map<String, Object> manageWatches(Map<String, Object> args) {
+        String action = lower(reqStr(args, "action"));
+        if (watcher == null) {
+            watcher = new LocatorWatcher(e -> true, (w, hit) -> {}, e -> {});
+            watcher.start(ctx.store());
+        }
+
+        return switch (action) {
+            case "list" -> {
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (Watch w : watches.values()) {
+                    out.add(Json.obj(
+                            "name", w.name(),
+                            "enabled", w.enabled(),
+                            "hit_count", w.count(),
+                            "unread", w.unread(),
+                            "paused_for_speed", w.pausedForSpeed(),
+                            "full", w.full()
+                    ));
+                }
+                yield Json.obj("count", out.size(), "skipped", watcher.skipped(), "watches", out);
+            }
+            case "add" -> {
+                String name = reqStr(args, "name");
+                if (watches.containsKey(name)) throw new IllegalArgumentException("Watch already exists: " + name);
+                LocatorSearch.Type type = LocatorSearch.Type.valueOf(str(args, "type", "TEXT").toUpperCase(Locale.ROOT));
+                String query = str(args, "query", "");
+                LocatorSearch.Options opt = new LocatorSearch.Options(
+                        type, query, bool(args, "regex", false), bool(args, "match_case", false), false, LocatorSearch.Parts.ALL);
+                String problem = LocatorSearch.problem(opt);
+                if (problem != null && !problem.isEmpty()) throw new IllegalArgumentException(problem);
+                Watch w = new Watch(name, opt, bool(args, "enabled", true));
+                watches.put(name, w);
+                watcher.add(w);
+                yield Json.obj("added", true, "name", name, "type", type.name(), "query", query);
+            }
+            case "toggle" -> {
+                Watch w = requireWatch(reqStr(args, "name"));
+                boolean en = args.containsKey("enabled") ? bool(args, "enabled", !w.enabled()) : !w.enabled();
+                w.setEnabled(en);
+                yield Json.obj("name", w.name(), "enabled", w.enabled());
+            }
+            case "hits" -> {
+                Watch w = requireWatch(reqStr(args, "name"));
+                int limit = clamp(intVal(args, "limit", 50), 1, 200);
+                List<LocatorSearch.Hit> hits = w.hits();
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (int i = hits.size() - 1; i >= 0 && out.size() < limit; i--) {
+                    LocatorSearch.Hit h = hits.get(i);
+                    Map<String, Object> item = summarizeEntry(h.entry());
+                    item.put("match_count", h.count());
+                    item.put("preview", truncate(h.preview(), 400));
+                    out.add(item);
+                }
+                if (bool(args, "mark_read", true)) w.markRead();
+                yield Json.obj("name", w.name(), "total_hits", hits.size(), "returned", out.size(), "hits", out);
+            }
+            case "clear_hits" -> {
+                Watch w = requireWatch(reqStr(args, "name"));
+                w.clear();
+                yield Json.obj("cleared", true, "name", w.name());
+            }
+            case "remove" -> {
+                String name = reqStr(args, "name");
+                Watch w = watches.remove(name);
+                if (w == null) throw new IllegalArgumentException("Watch not found: " + name);
+                watcher.remove(w);
+                yield Json.obj("removed", true, "name", name);
+            }
+            default -> throw new IllegalArgumentException("Unknown manage_watches action: " + action);
+        };
+    }
+
+    private Watch requireWatch(String name) {
+        Watch w = watches.get(name);
+        if (w == null) throw new IllegalArgumentException("Watch not found: " + name);
+        return w;
+    }
+
+    private Map<String, Object> cryptoJwt(Map<String, Object> args) throws Exception {
+        String action = lower(reqStr(args, "action"));
+        return switch (action) {
+            case "hmac" -> SuiteUtilities.hmac(
+                    str(args, "algorithm", "HS256"),
+                    reqStr(args, "key"),
+                    str(args, "input", ""),
+                    str(args, "format", "hex")
+            );
+            case "aes_encrypt" -> SuiteUtilities.aesEncrypt(
+                    str(args, "mode", "GCM"),
+                    reqStr(args, "key"),
+                    str(args, "iv", ""),
+                    str(args, "input", "")
+            );
+            case "aes_decrypt" -> SuiteUtilities.aesDecrypt(
+                    str(args, "mode", "GCM"),
+                    reqStr(args, "key"),
+                    reqStr(args, "iv"),
+                    reqStr(args, "input")
+            );
+            case "jwt_sign" -> SuiteUtilities.jwtSign(
+                    str(args, "algorithm", "HS256"),
+                    reqStr(args, "key"),
+                    reqStr(args, "input"),
+                    str(args, "header", "")
+            );
+            case "jwt_verify" -> SuiteUtilities.jwtVerify(
+                    reqStr(args, "input"),
+                    reqStr(args, "key")
+            );
+            default -> throw new IllegalArgumentException("Unknown crypto_jwt action: " + action);
+        };
+    }
+
+    private Map<String, Object> manageDnsCache(Map<String, Object> args) {
+        String action = lower(reqStr(args, "action"));
+        return switch (action) {
+            case "status" -> Json.obj(
+                    "cache_size", NetworkConfig.dnsCacheSize(),
+                    "dns_mode", ctx.settings().get(NetworkConfig.DNS_MODE, ""),
+                    "dns_timeout", ctx.settings().get(NetworkConfig.DNS_TIMEOUT, "")
+            );
+            case "clear" -> {
+                int cleared = NetworkConfig.clearDnsCache();
+                yield Json.obj("cleared_entries", cleared, "cache_size", NetworkConfig.dnsCacheSize());
+            }
+            default -> throw new IllegalArgumentException("Unknown manage_dns_cache action: " + action);
+        };
+    }
+
+    private Map<String, Object> getPayloadLists(Map<String, Object> args) {
+        String action = lower(reqStr(args, "action"));
+        List<PredefinedLists.Entry> entries = PredefinedLists.standard().entries();
+        if ("list".equals(action)) {
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (PredefinedLists.Entry e : entries) {
+                out.add(Json.obj(
+                        "id", e.id(),
+                        "name", e.name(),
+                        "description", e.description(),
+                        "count", e.items().size()
+                ));
+            }
+            return Json.obj("total_lists", out.size(), "lists", out);
+        } else if ("get".equals(action)) {
+            String id = reqStr(args, "id");
+            int limit = clamp(intVal(args, "limit", 100), 1, 1000);
+            int offset = Math.max(0, intVal(args, "offset", 0));
+            for (PredefinedLists.Entry e : entries) {
+                if (e.id().equalsIgnoreCase(id) || e.name().equalsIgnoreCase(id)) {
+                    List<String> all = e.items();
+                    int from = Math.min(offset, all.size());
+                    int to = Math.min(from + limit, all.size());
+                    return Json.obj(
+                            "id", e.id(),
+                            "name", e.name(),
+                            "total_items", all.size(),
+                            "offset", from,
+                            "returned", to - from,
+                            "items", new ArrayList<>(all.subList(from, to))
+                    );
+                }
+            }
+            throw new IllegalArgumentException("Payload list not found: " + id);
+        }
+        throw new IllegalArgumentException("Unknown get_payload_lists action: " + action);
     }
 
     // ---- Shared Helpers ----
